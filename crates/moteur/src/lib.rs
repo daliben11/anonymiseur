@@ -317,7 +317,66 @@ impl Analyse {
         self.zones.iter().find(|z| &z.id == id)
     }
 
-    fn vue_de(&self, rang: usize, d: &Detection) -> DetectionVue {
+    /// Les mots de toutes les zones lues qui ont une place sur une page de PDF. Pour la sélection à l'écran.
+    /// Le texte n'est pas donné : l'interface rend `zone`, `debut` et `fin` à [`Analyse::detection_manuelle`].
+    pub fn mots(&self) -> Vec<MotVue> {
+        let mut mots = Vec::new();
+        for z in self.zones.iter().filter(|z| z.est_lue()) {
+            for b in &z.boites {
+                for v in places_de(z, b) {
+                    if let (Repere::PointsPdf, Some(page)) = (v.repere, v.page) {
+                        mots.push(MotVue { zone: z.id.clone(), debut: b.debut, fin: b.fin, page, quad: v.quad });
+                    }
+                }
+            }
+        }
+        mots
+    }
+
+    /// Détection manuelle sur un passage choisi à l'écran. La ponctuation des deux bords n'est pas prise :
+    /// « Dupont, » donne « Dupont », qui se retrouve alors partout dans le document.
+    pub fn detection_de_passage(&self, zone: &IdZone, debut: usize, fin: usize) -> Resultat<Detection> {
+        let d = self.detection_manuelle(zone, debut, fin, Categorie::Autre)?;
+        let bord = |c: char| !c.is_alphanumeric();
+        let sans_debut = d.valeur.trim_start_matches(bord);
+        if sans_debut.is_empty() {
+            return Ok(d);
+        }
+        let debut = d.fin - sans_debut.len();
+        self.detection_manuelle(zone, debut, debut + sans_debut.trim_end_matches(bord).len(), Categorie::Autre)
+    }
+
+    /// Cherche un texte choisi dans la vue d'un DOCX, sans tenir compte des espaces ni des sauts de ligne.
+    /// Rend une détection par zone de texte qui le contient, à sa première place. Mots entiers seulement.
+    /// Les parties cachées (propriétés, structure, liens) sont traitées par valeur, comme pour toute détection.
+    pub fn detections_de_texte(&self, texte: &str) -> Vec<Detection> {
+        let compact = |t: &str| -> Vec<(usize, char)> { t.char_indices().filter(|(_, c)| !c.is_whitespace()).collect() };
+        let bord = |c: char| !c.is_alphanumeric();
+        let cherche: Vec<char> = compact(texte.trim_matches(bord)).into_iter().map(|(_, c)| c).collect();
+        if cherche.is_empty() {
+            return Vec::new();
+        }
+        self.zones
+            .iter()
+            .filter(|z| z.est_lue())
+            .filter(|z| !matches!(z.genre, GenreZone::Propriete | GenreZone::Structure | GenreZone::Lien | GenreZone::AuteurRevision | GenreZone::Autre))
+            .filter_map(|z| {
+                compact(&z.texte).windows(cherche.len()).find_map(|f| {
+                    if !f.iter().map(|(_, c)| c).eq(cherche.iter()) {
+                        return None;
+                    }
+                    let (dernier, c) = f[f.len() - 1];
+                    let (debut, fin) = (f[0].0, dernier + c.len_utf8());
+                    noyau::texte::bornes_de_mot(&z.texte, debut, fin)
+                        .then(|| self.detection_manuelle(&z.id, debut, fin, Categorie::Autre).ok())
+                        .flatten()
+                })
+            })
+            .collect()
+    }
+
+    /// Une détection avec ses positions et ses boîtes, pour l'écran.
+    pub fn vue_de(&self, rang: usize, d: &Detection) -> DetectionVue {
         let zone = self.zone(&d.zone);
         let utf16 = zone
             .and_then(|z| d.intervalle_utf16(&z.texte).ok())
@@ -326,18 +385,7 @@ impl Analyse {
             .map(|z| {
                 z.boites_de(d.debut, d.fin)
                     .into_iter()
-                    .flat_map(|b| {
-                        let vue = |repere: Repere, quad: Quad| BoiteVue { page: b.page, repere, quad, englobante: quad.englobante() };
-                        if b.repere != Repere::Pixels || z.poses.is_empty() {
-                            return vec![vue(b.repere, b.quad)];
-                        }
-                        // Image d'un PDF : la boîte est donnée à chaque endroit où l'image est dessinée.
-                        let place = |m: &[f64; 6], (x, y): (f64, f64)| (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]);
-                        z.poses
-                            .iter()
-                            .map(|m| vue(Repere::PointsPdf, Quad::nouveau(b.quad.coins().map(|c| place(m, c)))))
-                            .collect()
-                    })
+                    .flat_map(|b| places_de(z, b))
                     .collect()
             })
             .unwrap_or_default();
@@ -400,6 +448,29 @@ impl Analyse {
         let i: Intervalle = IntervalleUtf16 { debut, fin }.vers_octets(&z.texte)?;
         self.detection_manuelle(zone, i.debut, i.fin, categorie)
     }
+}
+
+/// Un mot placé sur une page de PDF. Positions en octets dans le texte de la zone.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct MotVue {
+    pub zone: IdZone,
+    pub debut: usize,
+    pub fin: usize,
+    pub page: u32,
+    pub quad: Quad,
+}
+
+/// Les places d'une boîte à l'écran. Image d'un PDF : une place par endroit où l'image est dessinée.
+fn places_de(z: &Zone, b: &noyau::BoiteTexte) -> Vec<BoiteVue> {
+    let vue = |repere: Repere, quad: Quad| BoiteVue { page: b.page, repere, quad, englobante: quad.englobante() };
+    if b.repere != Repere::Pixels || z.poses.is_empty() {
+        return vec![vue(b.repere, b.quad)];
+    }
+    let place = |m: &[f64; 6], (x, y): (f64, f64)| (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]);
+    z.poses
+        .iter()
+        .map(|m| vue(Repere::PointsPdf, Quad::nouveau(b.quad.coins().map(|c| place(m, c)))))
+        .collect()
 }
 
 /// Une valeur ajoutée par l'utilisateur, sans position : elle est cherchée dans tout le document.

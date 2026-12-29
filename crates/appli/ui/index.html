@@ -75,6 +75,12 @@
             <div class="volet-titre">
               <span class="etiquette avant">AVANT</span>
               <span id="titre-avant" class="volet-nom">Original</span>
+              <button id="btn-rectangle" type="button" class="outil" aria-pressed="false" title="Dessiner un rectangle à caviarder : signature, logo, photo, écriture à la main" hidden><span class="icone-rectangle" aria-hidden="true"></span>Rectangle</button>
+              <span class="zoom" role="group" aria-label="Zoom">
+                <button id="zoom-moins" type="button" title="Réduire (⌘ −)" aria-label="Réduire">−</button>
+                <button id="zoom-valeur" type="button" title="Revenir à la largeur du volet (⌘ 0)">100 %</button>
+                <button id="zoom-plus" type="button" title="Agrandir (⌘ +)" aria-label="Agrandir">+</button>
+              </span>
             </div>
             <div id="vue-avant" class="vue"></div>
           </div>
@@ -107,6 +113,7 @@
 
       <section class="bloc">
         <h2>Termes</h2>
+        <p class="discret">Pour tous les documents. Pour un seul document : sélectionnez le texte à gauche, avec la souris.</p>
         <form id="form-terme" class="form-terme">
           <input id="champ-terme" type="text" placeholder="Ajouter un terme à caviarder" aria-label="Ajouter un terme à caviarder" autocomplete="off" spellcheck="false">
           <button type="submit">Ajouter</button>
@@ -138,6 +145,11 @@
     <span class="local">Aucun accès réseau</span>
     <span id="statut" role="status">Prêt.</span>
   </footer>
+
+  <div id="bulle" class="bulle" role="dialog" aria-label="Texte sélectionné" hidden>
+    <button id="btn-bulle" type="button" class="principal">Caviarder ce texte</button>
+    <button id="btn-bulle-non" type="button" aria-label="Annuler la sélection" title="Annuler (Échap)">×</button>
+  </div>
 
   <div id="voile-depot" class="voile-depot" hidden><div>Déposez pour ajouter à la file</div></div>
 

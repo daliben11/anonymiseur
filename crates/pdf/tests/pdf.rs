@@ -923,3 +923,123 @@ fn une_lecture_ocr_peu_sure_n_est_pas_un_succes() {
     assert_eq!(sortie.parties_non_traitees.len(), 1, "{:?}", sortie.parties_non_traitees);
     assert!(sortie.parties_non_traitees[0].contains("peu sûre"));
 }
+
+// ------------------------------------------------------------------------------------------------
+// Rectangle dessiné par l'utilisateur
+// ------------------------------------------------------------------------------------------------
+
+fn demande_rectangle(page: u32, x: f64, y: f64, l: f64, h: f64) -> DemandeCaviardage {
+    let mut d = DemandeCaviardage::default();
+    d.paves.push(PaveDemande {
+        zone: None,
+        page: Some(page),
+        repere: Repere::PointsPdf,
+        boite: Boite::nouvelle(x, y, l, h),
+    });
+    d
+}
+
+/// Part de pixels noirs d'une zone de la page 1, en points depuis le bas à gauche (page A4 droite).
+fn part_noire(octets: &[u8], x: f64, y: f64, l: f64, h: f64) -> f64 {
+    let img = rendre_page(octets, 1, 72.0).unwrap().to_luma8();
+    let (mut noirs, mut total) = (0u32, 0u32);
+    for py in (842.0 - y - h) as u32..(842.0 - y) as u32 {
+        for px in x as u32..(x + l) as u32 {
+            total += 1;
+            noirs += (img.get_pixel(px, py).0[0] < 60) as u32;
+        }
+    }
+    noirs as f64 / total as f64
+}
+
+/// Tous les flux de contenu du fichier, décompressés.
+fn contenus(octets: &[u8]) -> String {
+    let doc = Document::load_mem(octets).unwrap();
+    doc.objects
+        .values()
+        .filter_map(|o| o.as_stream().ok())
+        .map(|s| String::from_utf8_lossy(&s.decompressed_content().unwrap_or_else(|_| s.content.clone())).to_string())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+const SIGNATURE: &str = " q 1.5 w 317 207 m 340 260 360 190 391.5 233 c 410 250 l 430 215 l 455 241 l S Q";
+
+#[test]
+fn un_rectangle_sur_une_signature_en_traces_la_retire_du_fichier() {
+    let mut f = Fabrique::nouvelle();
+    f.page(&format!("{TEXTE}{SIGNATURE}"), dictionary! {}, dictionary! {});
+    let octets = f.finir(None);
+    assert!(contenus(&octets).contains("391.5"));
+    let sortie = caviarder(&octets, &demande_rectangle(1, 300.0, 180.0, 180.0, 90.0), None).unwrap();
+    assert!(!contenus(&sortie.octets).contains("391.5"), "le tracé n'est plus sous le noir");
+    assert!(part_noire(&sortie.octets, 303.0, 183.0, 174.0, 84.0) > 0.999);
+    assert!(sortie.parties_non_traitees.is_empty(), "{:?}", sortie.parties_non_traitees);
+    assert!(sortie.avertissements.iter().any(|a| a.contains("un rectangle couvre un dessin")));
+}
+
+#[test]
+fn un_rectangle_loin_des_dessins_garde_le_texte_de_la_page() {
+    // cadre, lignes de tableau et signature hors du rectangle
+    let mut f = Fabrique::nouvelle();
+    f.page(&format!("{TEXTE}{SIGNATURE} 50 50 495 742 re S 60 500 m 500 500 l S"), dictionary! {}, dictionary! {});
+    let octets = f.finir(None);
+    let sortie = caviarder(&octets, &demande_rectangle(1, 100.0, 480.0, 60.0, 40.0), None).unwrap();
+    assert!(zone(&extraire_zones(&sortie.octets, None).unwrap(), "page:1/corps").texte.contains("habite ici"));
+    assert!(part_noire(&sortie.octets, 103.0, 483.0, 54.0, 34.0) > 0.999);
+}
+
+#[test]
+fn un_rectangle_retire_l_annotation_dessinee_par_dessus() {
+    let mut f = Fabrique::nouvelle();
+    let aspect = f.doc.add_object(Stream::new(
+        dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 100.into(), 40.into()] },
+        b"1 0 0 rg 0 0 100 40 re f 12.75 7 m 80 30 l 90 5 l S".to_vec(),
+    ));
+    let annot = f.doc.add_object(dictionary! {
+        "Type" => "Annot", "Subtype" => "Stamp", "Rect" => vec![300.into(), 200.into(), 400.into(), 240.into()],
+        "F" => 4, "AP" => dictionary! { "N" => aspect },
+    });
+    let page = f.page(TEXTE, dictionary! {}, dictionary! {});
+    f.doc.get_dictionary_mut(page).unwrap().set("Annots", vec![annot.into()]);
+    let octets = f.finir(None);
+    let sortie = caviarder(&octets, &demande_rectangle(1, 320.0, 190.0, 100.0, 60.0), None).unwrap();
+    assert!(!contenus(&sortie.octets).contains("12.75"));
+    assert!(part_noire(&sortie.octets, 323.0, 193.0, 94.0, 54.0) > 0.999);
+    assert!(sortie.parties_non_traitees.is_empty());
+    assert!(zone(&extraire_zones(&sortie.octets, None).unwrap(), "page:1/corps").texte.contains("habite ici"));
+}
+
+#[test]
+fn un_rectangle_sur_une_page_tournee_et_rognee_est_a_sa_place() {
+    for tour in [90, 180, 270] {
+        let mut f = Fabrique::nouvelle();
+        let page = f.page(&format!("{TEXTE}{SIGNATURE}"), dictionary! {}, dictionary! {});
+        let d = f.doc.get_dictionary_mut(page).unwrap();
+        d.set("Rotate", tour);
+        d.set("CropBox", vec![40.into(), 30.into(), 555.into(), 800.into()]);
+        let octets = f.finir(None);
+        // un sur la signature (page rendue en image), un sur le texte (réécriture fine)
+        for (x, y, l, h) in [(300.0, 180.0, 180.0, 90.0), (70.0, 715.0, 90.0, 18.0)] {
+            let sortie = caviarder(&octets, &demande_rectangle(1, x, y, l, h), None).unwrap();
+            assert!(sortie.parties_non_traitees.is_empty(), "rotation {tour} : {:?}", sortie.parties_non_traitees);
+        }
+    }
+}
+
+#[test]
+fn un_rectangle_retire_les_lettres_a_moitie_couvertes_et_les_miniatures() {
+    let mut f = Fabrique::nouvelle();
+    let miniature = f.doc.add_object(Stream::new(
+        dictionary! { "Width" => 1, "Height" => 1, "ColorSpace" => "DeviceGray", "BitsPerComponent" => 8 },
+        b"miniature-secrete".to_vec(),
+    ));
+    let page = f.page("BT /F1 40 Tf 100 400 Td (AMW) Tj ET", dictionary! {}, dictionary! {});
+    f.doc.get_dictionary_mut(page).unwrap().set("Thumb", miniature);
+    let octets = f.finir(None);
+    // « M » va de 126,7 à 160 : le rectangle en couvre 30 %, sans son centre
+    let sortie = caviarder(&octets, &demande_rectangle(1, 150.0, 390.0, 9.0, 50.0), None).unwrap();
+    let t = zone(&extraire_zones(&sortie.octets, None).unwrap(), "page:1/corps").texte.clone();
+    assert!(t.contains('A') && t.contains('W') && !t.contains('M'), "texte : {t}");
+    assert!(!contenus(&sortie.octets).contains("miniature-secrete"));
+}

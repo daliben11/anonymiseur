@@ -295,6 +295,33 @@ struct PlanPage {
     images: Vec<PlanImage>,
     action: Option<ActionZone>,
     repli: bool,
+    /// Un rectangle de l'utilisateur couvre un dessin qui ne se retire pas morceau par morceau.
+    dessin_couvert: bool,
+}
+
+/// Nombre de traits et de rectangles seuls sous un pavé au-delà duquel ils peuvent former un dessin
+/// (code-barres, code QR, lettres en traits).
+const TRAITS_SEULS_MAX: usize = 6;
+
+/// Vrai si le pavé `b` couvre un contenu que la réécriture fine laisserait dans le fichier, sous le noir :
+/// tracé (signature, logo vectoriel), petite image non traitée une à une, texte de remplacement caché.
+fn couvre_un_dessin(p: &PageLue, b: &Boite) -> bool {
+    let touche = |x0: f64, y0: f64, x1: f64, y1: f64| x0 <= b.x_max() && x1 >= b.x && y0 <= b.y_max() && y1 >= b.y;
+    let mut seuls = 0;
+    for s in &p.a.segments {
+        let [x0, y0, x1, y1] = s.boite.map(f64::from);
+        if touche(x0 - 1.0, y0 - 1.0, x1 + 1.0, y1 + 1.0) {
+            if !s.simple {
+                return true;
+            }
+            seuls += 1;
+        }
+    }
+    let petite = |i: &crate::interprete::ImageVue| {
+        let c = boite_pixels(i.ctm, &quad_de_rect([0.0, 0.0, 1.0, 1.0]));
+        !p.images.iter().any(|x| x.id == i.id) && touche(c.x, c.y, c.x_max(), c.y_max())
+    };
+    seuls > TRAITS_SEULS_MAX || !p.a.textes_caches.is_empty() || p.a.images.iter().any(petite)
 }
 
 fn zone_inconnue(quoi: &str, zone: &IdZone) -> Erreur {
@@ -415,6 +442,51 @@ const CLES_DU_CATALOGUE: [&[u8]; 20] = [
     b"OCProperties",
 ];
 
+/// Retire les textes de remplacement de la structure (« Signature de Mme X » sur une image).
+/// Un rectangle dit que ce dessin est à cacher, mais rien ne dit de façon sûre quel texte le décrit.
+fn retirer_textes_de_remplacement(doc: &mut Document) {
+    for (_, o) in doc.objects.iter_mut() {
+        if let Object::Dictionary(d) = o {
+            if d.has(b"S") && d.has(b"P") && (d.has(b"K") || d.has(b"Pg") || d.has(b"Alt")) {
+                for k in [&b"Alt"[..], b"ActualText", b"E", b"T"] {
+                    d.remove(k);
+                }
+            }
+        }
+    }
+}
+
+/// Pages où un rectangle demandé n'est pas entièrement noir dans la sortie. `octets` : l'original, qui donne
+/// la place du rectangle ; la page produite garde la même taille à l'écran.
+fn rectangles_non_noirs(octets: &[u8], sortie: &[u8], paves: &[(u32, Boite)]) -> Resultat<Vec<u32>> {
+    if paves.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (avant, apres) = (Rendu::ouvrir(octets)?, Rendu::ouvrir(sortie)?);
+    let mut pages: Vec<u32> = paves.iter().map(|p| p.0).collect();
+    pages.sort_unstable();
+    pages.dedup();
+    let mut mauvaises = Vec::new();
+    for page in pages {
+        let echelle = 1.5;
+        let (original, m) = avant.page(page as usize - 1, echelle)?;
+        let image = apres.page(page as usize - 1, echelle)?.0.to_luma8();
+        let (w, h) = (image.width() as i64, image.height() as i64);
+        // La taille peut différer d'un pixel d'arrondi, pas plus.
+        let meme_taille = (original.width() as i64 - w).abs() <= 2 && (original.height() as i64 - h).abs() <= 2;
+        let noir = |b: &Boite| {
+            let r = boite_pixels(m, &quad_de_rect([b.x, b.y, b.x_max(), b.y_max()]));
+            let (x0, y0) = ((r.x + 2.0).ceil().max(0.0) as i64, (r.y + 2.0).ceil().max(0.0) as i64);
+            let (x1, y1) = (((r.x_max() - 2.0).floor() as i64).min(w), ((r.y_max() - 2.0).floor() as i64).min(h));
+            (y0..y1).all(|y| (x0..x1).all(|x| image.get_pixel(x as u32, y as u32).0[0] < 60))
+        };
+        if !meme_taille || !paves.iter().filter(|p| p.0 == page).all(|p| noir(&p.1)) {
+            mauvaises.push(page);
+        }
+    }
+    Ok(mauvaises)
+}
+
 fn nettoyer(doc: &mut Document, aiguilles: &[Aiguille], retires: &HashSet<ObjectId>, champs_vides: &[ObjectId]) -> Nettoyage {
     let mut n = Nettoyage {
         info: doc.trailer.remove(b"Info").is_some(),
@@ -431,6 +503,9 @@ fn nettoyer(doc: &mut Document, aiguilles: &[Aiguille], retires: &HashSet<Object
                 n.xmp += 1;
             }
         }
+        // Miniature d'une page et versions de rechange d'une image : elles gardent l'aspect d'origine.
+        d.remove(b"Thumb");
+        d.remove(b"Alternates");
     }
     let ids_meta: Vec<ObjectId> = doc
         .objects
@@ -668,6 +743,7 @@ pub fn caviarder(octets: &[u8], demande: &DemandeCaviardage, lecteur: Option<&dy
         // pavés demandés
         let mut quads_demandes: Vec<Quad4> = Vec::new();
         let mut boites_rendu: Vec<Boite> = Vec::new();
+        let mut paves_points: Vec<Boite> = Vec::new();
         let mut plans_images: Vec<PlanImage> = p.images.iter().map(|_| PlanImage::default()).collect();
         for pave in &demande.paves {
             let page = pave.page.or_else(|| pave.zone.as_ref().and_then(page_de));
@@ -678,12 +754,14 @@ pub fn caviarder(octets: &[u8], demande: &DemandeCaviardage, lecteur: Option<&dy
                 Repere::PointsPdf => {
                     let b = pave.boite;
                     for (i, g) in p.a.glyphes.iter().enumerate() {
-                        let cx = g.quad.iter().map(|q| q.0).sum::<f64>() / 4.0;
-                        let cy = g.quad.iter().map(|q| q.1).sum::<f64>() / 4.0;
-                        if cx >= b.x && cx <= b.x_max() && cy >= b.y && cy <= b.y_max() {
+                        // une lettre couverte au cinquième part en entier : son texte ne reste pas sous le noir
+                        let lettre = boite_pixels(crate::interprete::ID, &g.quad);
+                        let centre = noyau::Point { x: lettre.x + lettre.largeur / 2.0, y: lettre.y + lettre.hauteur / 2.0 };
+                        if b.contient_point(centre) || lettre.part_couverte_par(&b) >= 0.2 {
                             retire[i] = true;
                         }
                     }
+                    paves_points.push(b);
                     quads_demandes.push(quad_de_rect([b.x, b.y, b.x_max(), b.y_max()]));
                 }
                 Repere::Pixels => {
@@ -711,6 +789,14 @@ pub fn caviarder(octets: &[u8], demande: &DemandeCaviardage, lecteur: Option<&dy
                 verifier_detection(d, &a.texte)?;
             }
             let action = demande.action_pour(&a.zone);
+            // une annotation se dessine PAR-DESSUS la page : sous un rectangle, elle part en entier
+            let couverte = a
+                .rect
+                .is_some_and(|r| paves_points.iter().any(|b| b.intersection(&Boite::depuis_coins(r[0], r[1], r[2], r[3])).is_some()));
+            if couverte && trouvees_a.is_empty() && detections.is_empty() && action.is_none() {
+                annots_otees[k] = true;
+                continue;
+            }
             if trouvees_a.is_empty() && detections.is_empty() && action.is_none() {
                 continue;
             }
@@ -752,6 +838,7 @@ pub fn caviarder(octets: &[u8], demande: &DemandeCaviardage, lecteur: Option<&dy
                 None
             });
         }
+        let dessin_couvert = paves_points.iter().any(|b| couvre_un_dessin(p, b));
         plans.push(PlanPage {
             retire,
             quads,
@@ -759,7 +846,8 @@ pub fn caviarder(octets: &[u8], demande: &DemandeCaviardage, lecteur: Option<&dy
             annots_otees,
             images: plans_images,
             action: demande.action_pour(&p.zone),
-            repli: !p.comprise() || options.tout_en_image,
+            repli: !p.comprise() || options.tout_en_image || dessin_couvert,
+            dessin_couvert,
         });
     }
 
@@ -912,7 +1000,9 @@ pub fn caviarder(octets: &[u8], demande: &DemandeCaviardage, lecteur: Option<&dy
                 ));
             } else {
                 remplacer_page_par_image(&mut doc, p.id, &img, echelle as f64)?;
-                let raison = if p.comprise() {
+                let raison = if p.comprise() && plan.dessin_couvert {
+                    "un rectangle couvre un dessin ou une signature".to_string()
+                } else if p.comprise() {
                     "option « tout en image »".to_string()
                 } else {
                     p.raisons.join(" ; ")
@@ -1098,6 +1188,9 @@ pub fn caviarder(octets: &[u8], demande: &DemandeCaviardage, lecteur: Option<&dy
     }
 
     // -------- nettoyage
+    if demande.paves.iter().any(|p| p.repere == Repere::PointsPdf) {
+        retirer_textes_de_remplacement(&mut doc);
+    }
     let n = nettoyer(&mut doc, &aig_balayage, &retires, &champs_vides);
     if n.info {
         parties_retirees.push("/Info (auteur, titre, dates, logiciel)".to_string());
@@ -1162,6 +1255,18 @@ pub fn caviarder(octets: &[u8], demande: &DemandeCaviardage, lecteur: Option<&dy
     let mut sortie: Vec<u8> = Vec::with_capacity(premier.len() + 64);
     doc.save_to(&mut sortie).map_err(|e| Erreur::interne(format!("écriture du PDF : {e}")))?;
     parties_retirees.push("identifiant /ID de l'original (remplacé)".to_string());
+
+    // -------- les rectangles de l'utilisateur sont-ils vraiment noirs dans la page produite ?
+    let paves: Vec<(u32, Boite)> = demande
+        .paves
+        .iter()
+        .filter(|p| p.repere == Repere::PointsPdf)
+        .filter_map(|p| Some((p.page.or_else(|| p.zone.as_ref().and_then(page_de))?, p.boite)))
+        .filter(|(n, _)| pages.iter().zip(&plans).any(|(p, plan)| p.numero == *n && plan.action.is_none()))
+        .collect();
+    for page in rectangles_non_noirs(octets, &sortie, &paves)? {
+        parties_non_traitees.push(format!("page {page} : un rectangle demandé n'est pas entièrement noir dans la sortie"));
+    }
 
     let mut s = SortieCaviardage::nouvelle(sortie);
     s.remplacements = compteur.finir(demande);

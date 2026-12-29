@@ -104,11 +104,13 @@ name = "appli"
 version = "0.1.0"
 dependencies = [
  "block2",
+ "docx",
  "moteur",
  "noyau",
  "objc2-app-kit",
  "objc2-foundation",
  "objc2-web-kit",
+ "pdf",
  "serde",
  "serde_json",
  "tauri",

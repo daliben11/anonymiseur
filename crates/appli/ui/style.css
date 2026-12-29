@@ -194,3 +194,24 @@ mark.det { color: inherit; background: rgba(var(--c), 0.28); box-shadow: 0 0 0 1
 
 .voile-depot { position: fixed; inset: 0; z-index: 10; padding: 24px; background: color-mix(in srgb, var(--fond) 80%, transparent); }
 .voile-depot div { height: 100%; display: grid; place-items: center; border: 3px dashed var(--accent); border-radius: 14px; font-size: 20px; font-weight: 600; color: var(--accent); }
+
+.zoom { display: flex; flex: none; }
+#titre-avant { margin-right: auto; }
+.zoom button { padding: 2px 8px; font-size: 12px; border-radius: 0; margin-left: -1px; }
+.zoom button:first-child { border-radius: 6px 0 0 6px; }
+.zoom button:last-child { border-radius: 0 6px 6px 0; }
+#zoom-valeur { min-width: 56px; }
+.pages { width: calc(100% * var(--zoom, 1)); margin: 0 auto; }
+#vue-avant .page { cursor: text; user-select: none; -webkit-user-select: none; }
+#vue-avant .page.sans-texte { cursor: default; }
+.choix { position: absolute; background: rgba(31, 79, 216, 0.3); mix-blend-mode: multiply; }
+.bulle { position: fixed; z-index: 5; display: flex; gap: 4px; padding: 5px; border-radius: 9px; background: var(--carte); border: 1px solid var(--trait); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3); }
+.bulle button { padding: 5px 10px; }
+.groupe.manuels .annuler { flex: none; }
+
+.outil { display: flex; align-items: center; gap: 6px; flex: none; padding: 2px 8px; font-size: 12px; }
+.outil[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--carte); }
+.icone-rectangle { width: 12px; height: 9px; border: 1.5px dashed currentColor; }
+#vue-avant.trace .page { cursor: crosshair; }
+.trace-rect { position: absolute; border: 2px solid rgb(31, 79, 216); background: rgba(31, 79, 216, 0.25); }
+.boite.rectangle { background: rgba(var(--c), 0.35); box-shadow: 0 0 0 2px rgb(var(--c)); }

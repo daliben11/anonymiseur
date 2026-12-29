@@ -10,9 +10,9 @@
 //!   Un document bloqué n'est jamais écrit sur le disque : son aperçu vient de la mémoire.
 //! - L'export passe par `moteur::exporter` : il refuse un document bloqué et n'écrase aucun fichier.
 
-use moteur::{cle_de_groupe, Analyse, AnalyseVue, DocumentTraite, Durees, Moteur, Profil, Reglages, Selection};
-use noyau::{ActionSurZone, ActionZone, Categorie, FormatDocument, GenreZone, IdZone, RaisonBlocage};
-use serde::Serialize;
+use moteur::{cle_de_groupe, Analyse, AnalyseVue, DetectionVue, MotVue, DocumentTraite, Durees, Moteur, Profil, Reglages, Selection};
+use noyau::{ActionSurZone, ActionZone, Boite, Categorie, Detection, Erreur, FormatDocument, GenreZone, IdZone, PaveDemande, RaisonBlocage, Repere};
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -148,6 +148,10 @@ pub struct DocDetail {
     pub decochees: Vec<String>,
     /// Rangs des numéros « à vérifier » que l'utilisateur retient.
     pub verifier_retenus: Vec<usize>,
+    /// Passages choisis à la main dans le document. Leur clé sert à les annuler.
+    pub manuels: Vec<DetectionVue>,
+    /// Rectangles dessinés à la main sur un PDF.
+    pub rectangles: Vec<Rectangle>,
     pub actions: Vec<ActionSurZone>,
     pub produit: Option<ProduitVue>,
 }
@@ -164,6 +168,33 @@ pub enum Evenement {
 }
 
 pub type Diffuseur = Arc<dyn Fn(Evenement) + Send + Sync>;
+
+/// Un passage choisi à l'écran : positions en octets, données par [`Coeur::mots`].
+#[derive(Clone, Debug, Deserialize)]
+pub struct Passage {
+    pub zone: String,
+    pub debut: usize,
+    pub fin: usize,
+}
+
+/// Un rectangle dessiné sur une page de PDF, en points de la page.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Rectangle {
+    pub numero: u32,
+    pub page: u32,
+    pub boite: Boite,
+}
+
+/// Ajoute des passages sans doublon. Rend vrai si la liste change.
+fn ajouter_manuels(d: &mut Doc, nouveaux: Vec<Detection>) -> bool {
+    let avant = d.manuels.len();
+    for n in nouveaux {
+        if !d.manuels.iter().any(|m| m.zone == n.zone && m.debut == n.debut && m.fin == n.fin) {
+            d.manuels.push(n);
+        }
+    }
+    avant != d.manuels.len()
+}
 
 struct Produit {
     revision: u64,
@@ -183,6 +214,9 @@ struct Doc {
     analyse: Option<Arc<Analyse>>,
     decochees: BTreeSet<String>,
     verifier_retenus: BTreeSet<usize>,
+    /// Passages choisis à la main. Leurs positions restent valables : les zones ne changent pas.
+    manuels: Vec<Detection>,
+    rectangles: Vec<Rectangle>,
     actions: Vec<ActionSurZone>,
     revision: u64,
     produit: Option<Produit>,
@@ -217,6 +251,14 @@ impl Doc {
                 }
             }
         }
+        for d in &self.manuels {
+            s.ajouter_detection(d.clone());
+        }
+        s.paves = self
+            .rectangles
+            .iter()
+            .map(|r| PaveDemande { zone: None, page: Some(r.page), repere: Repere::PointsPdf, boite: r.boite })
+            .collect();
         s.actions = self.actions.clone();
         s
     }
@@ -260,13 +302,15 @@ impl Etat {
     }
 
     fn vue(&self, d: &Doc) -> DocVue {
-        let proposees = d.analyse.as_ref().map_or(0, |a| a.detections.len());
+        let proposees = d.analyse.as_ref().map_or(0, |a| a.detections.len()) + d.manuels.len() + d.rectangles.len();
         let retenues = d.analyse.as_ref().map_or(0, |a| {
             a.detections
                 .iter()
                 .filter(|x| !d.decochees.contains(&cle_de_groupe(x.categorie, &x.valeur)))
                 .count()
                 + d.verifier_retenus.len()
+                + d.manuels.len()
+                + d.rectangles.len()
         });
         DocVue {
             id: d.id,
@@ -448,6 +492,8 @@ impl Coeur {
                     analyse: None,
                     decochees: BTreeSet::new(),
                     verifier_retenus: BTreeSet::new(),
+                    manuels: Vec::new(),
+                    rectangles: Vec::new(),
                     actions: Vec::new(),
                     revision: 0,
                     produit: None,
@@ -562,6 +608,8 @@ impl Coeur {
             analyse,
             decochees: d.decochees.iter().cloned().collect(),
             verifier_retenus: d.verifier_retenus.iter().copied().collect(),
+            manuels: d.analyse.as_ref().map_or_else(Vec::new, |a| d.manuels.iter().enumerate().map(|(i, x)| a.vue_de(i, x)).collect()),
+            rectangles: d.rectangles.clone(),
             actions: d.actions.clone(),
             produit,
         })
@@ -663,6 +711,76 @@ impl Coeur {
                 return Err("Ce numéro n'est pas dans le document.".to_string());
             }
             Ok(if retenu { d.verifier_retenus.insert(rang) } else { d.verifier_retenus.remove(&rang) })
+        })
+    }
+
+    /// Les mots du document et leur place, pour la sélection sur un PDF. Vide pour un DOCX.
+    pub fn mots(&self, id: u32) -> Result<Vec<MotVue>, String> {
+        let analyse = {
+            let e = self.interne.verrou();
+            let d = e.docs.iter().find(|d| d.id == id).ok_or_else(|| erreur_doc(id))?;
+            d.analyse.clone().ok_or("Le document n'est pas encore analysé.")?
+        };
+        Ok(analyse.mots())
+    }
+
+    /// Ajoute des passages choisis sur un PDF. Chaque valeur est retirée à sa place, puis partout dans ce document.
+    pub fn ajouter_passages(&self, id: u32, passages: &[Passage]) -> Result<(), String> {
+        self.changer(id, |d, a| {
+            let nouveaux: Result<Vec<Detection>, _> =
+                passages.iter().map(|p| a.detection_de_passage(&IdZone::nouveau(p.zone.as_str()), p.debut, p.fin)).collect();
+            Ok(ajouter_manuels(d, nouveaux.map_err(|e| e.to_string())?))
+        })
+    }
+
+    /// Ajoute un texte choisi dans un DOCX : le retire partout dans ce document.
+    pub fn ajouter_texte(&self, id: u32, texte: &str) -> Result<(), String> {
+        if texte.chars().filter(|c| c.is_alphanumeric()).count() < 3 {
+            return Err("Sélectionnez au moins 3 lettres ou chiffres.".to_string());
+        }
+        self.changer(id, |d, a| {
+            let trouves = a.detections_de_texte(texte);
+            if trouves.is_empty() {
+                return Err("Ce texte n'est pas retiré : le moteur ne le retrouve pas. Sélectionnez un passage plus court, en mots entiers.".to_string());
+            }
+            Ok(ajouter_manuels(d, trouves))
+        })
+    }
+
+    /// Ajoute un rectangle sur une page d'un PDF : tout ce qu'il couvre est retiré, à cette place seulement.
+    /// `boite` : en points de la page, origine en bas à gauche.
+    pub fn ajouter_rectangle(&self, id: u32, page: u32, boite: Boite) -> Result<(), String> {
+        self.changer(id, |d, a| {
+            if d.format != FormatDocument::Pdf {
+                return Err("Le rectangle se dessine seulement sur un PDF.".to_string());
+            }
+            if !(1..=a.pages.unwrap_or(0)).contains(&page) {
+                return Err("Cette page n'est pas dans le document.".to_string());
+            }
+            if ![boite.x, boite.y, boite.largeur, boite.hauteur].iter().all(|v| v.is_finite()) || boite.largeur < 2.0 || boite.hauteur < 2.0 {
+                return Err("Le rectangle est trop petit.".to_string());
+            }
+            let numero = d.rectangles.last().map_or(1, |r| r.numero + 1);
+            d.rectangles.push(Rectangle { numero, page, boite });
+            Ok(true)
+        })
+    }
+
+    /// Annule un rectangle.
+    pub fn retirer_rectangle(&self, id: u32, numero: u32) -> Result<(), String> {
+        self.changer(id, |d, _| {
+            let avant = d.rectangles.len();
+            d.rectangles.retain(|r| r.numero != numero);
+            Ok(avant != d.rectangles.len())
+        })
+    }
+
+    /// Annule les passages ajoutés à la main qui ont cette clé.
+    pub fn retirer_ajout(&self, id: u32, cle: &str) -> Result<(), String> {
+        self.changer(id, |d, _| {
+            let avant = d.manuels.len();
+            d.manuels.retain(|x| cle_de_groupe(x.categorie, &x.valeur) != cle);
+            Ok(avant != d.manuels.len())
         })
     }
 
@@ -1003,6 +1121,7 @@ mod travail {
                     retenus.iter().any(|a| a.zone == n.zone && a.debut == n.debut && a.valeur == n.valeur)
                 })
                 .collect();
+            d.manuels.retain(|m| analyse.zone(&m.zone).is_some_and(|z| m.verifier(z).is_ok()));
             let zones: Vec<IdZone> = analyse.zones.iter().map(|z| z.id.clone()).collect();
             d.actions.retain(|a| zones.contains(&a.zone));
             d.analyse = Some(Arc::new(analyse));
@@ -1057,9 +1176,13 @@ mod travail {
             }
             Err(err) => {
                 // Une action refusée par le moteur (zone qui ne se couvre pas) : la dernière action est annulée.
-                let annulee = d.actions.pop().is_some();
+                // Même règle pour un passage choisi à la main que le format ne sait pas retirer à cette place.
+                let passage = matches!(err, Erreur::PositionInvalide { .. } | Erreur::DemandeInvalide { .. }) && d.manuels.pop().is_some();
+                let annulee = passage || d.actions.pop().is_some();
                 d.etat = EtatDoc::Erreur;
-                d.message = Some(if annulee {
+                d.message = Some(if passage {
+                    "Le dernier texte sélectionné ne peut pas être retiré à cette place. Il est annulé : essayez un passage plus court.".to_string()
+                } else if annulee {
                     format!("{err} La dernière action sur une zone est annulée.")
                 } else {
                     err.to_string()

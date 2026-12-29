@@ -41,4 +41,6 @@ objc2-foundation = { workspace = true, optional = true }
 block2 = { workspace = true, optional = true }
 
 [dev-dependencies]
+pdf = { workspace = true }
+docx = { workspace = true }
 zip = { workspace = true }

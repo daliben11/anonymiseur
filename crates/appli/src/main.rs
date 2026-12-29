@@ -12,9 +12,9 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use appli::coeur::{BilanAjout, Coeur, DocDetail, Evenement, General};
-use moteur::Profil;
-use noyau::{ActionZone, Categorie};
+use appli::coeur::{BilanAjout, Coeur, DocDetail, Evenement, General, Passage};
+use moteur::{MotVue, Profil};
+use noyau::{ActionZone, Boite, Categorie};
 use tauri::{AppHandle, DragDropEvent, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 
@@ -102,6 +102,37 @@ fn tout_cocher(appli: State<'_, Appli>, id: u32, cochee: bool) -> Result<(), Str
 #[tauri::command]
 fn retenir_a_verifier(appli: State<'_, Appli>, id: u32, rang: usize, retenu: bool) -> Result<(), String> {
     appli.coeur.retenir_a_verifier(id, rang, retenu)
+}
+
+/// Places des mots d'un PDF, pour la sélection à la souris. Le texte n'est pas envoyé.
+#[tauri::command]
+async fn mots(appli: State<'_, Appli>, id: u32) -> Result<Vec<MotVue>, String> {
+    appli.coeur.mots(id)
+}
+
+#[tauri::command]
+fn ajouter_passages(appli: State<'_, Appli>, id: u32, passages: Vec<Passage>) -> Result<(), String> {
+    appli.coeur.ajouter_passages(id, &passages)
+}
+
+#[tauri::command]
+fn ajouter_texte(appli: State<'_, Appli>, id: u32, texte: String) -> Result<(), String> {
+    appli.coeur.ajouter_texte(id, &texte)
+}
+
+#[tauri::command]
+fn retirer_ajout(appli: State<'_, Appli>, id: u32, cle: String) -> Result<(), String> {
+    appli.coeur.retirer_ajout(id, &cle)
+}
+
+#[tauri::command]
+fn ajouter_rectangle(appli: State<'_, Appli>, id: u32, page: u32, boite: Boite) -> Result<(), String> {
+    appli.coeur.ajouter_rectangle(id, page, boite)
+}
+
+#[tauri::command]
+fn retirer_rectangle(appli: State<'_, Appli>, id: u32, numero: u32) -> Result<(), String> {
+    appli.coeur.retirer_rectangle(id, numero)
 }
 
 #[tauri::command]
@@ -230,6 +261,12 @@ macro_rules! commandes {
             choisir_valeur,
             tout_cocher,
             retenir_a_verifier,
+            mots,
+            ajouter_passages,
+            ajouter_texte,
+            retirer_ajout,
+            ajouter_rectangle,
+            retirer_rectangle,
             agir_sur_zone,
             regler_profil,
             regler_categorie,

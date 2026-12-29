@@ -1,7 +1,7 @@
 //! Tests du cœur de l'appli, sans fenêtre et sans modèle (règles seules), sur le corpus du laboratoire.
 //! Si le laboratoire est absent, le test le dit et s'arrête.
 
-use appli::coeur::{Coeur, DocVue, EtatDoc, EtatMoteur};
+use appli::coeur::{Coeur, DocVue, EtatDoc, EtatMoteur, Passage};
 use noyau::ActionZone;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -219,5 +219,134 @@ fn les_boites_d_un_scan_sont_sur_la_page() {
             assert!(e.x >= 0.0 && e.y >= 0.0 && e.x_max() < 700.0 && e.y_max() < 900.0, "boîte hors de la page : {e:?}");
         }
     }
+    c.arreter();
+}
+
+fn texte_pdf(octets: &[u8]) -> String {
+    pdf::extraire_zones(octets, None).unwrap().iter().map(|z| z.texte.clone()).collect::<Vec<_>>().join("\n")
+}
+
+#[test]
+fn un_passage_choisi_sur_un_pdf_est_retire_puis_annule() {
+    let Some(labo) = labo() else { return };
+    let temp = dossier("passage");
+    let c = coeur(&temp);
+    c.continuer_sans_modele();
+    c.ingerer(vec![labo.join("corpus/facture.pdf")], "test");
+    assert!(c.attendre_repos(DELAI));
+    let id = doc(&c, "facture.pdf").id;
+    let texte = texte_pdf(&c.octets_apercu(id).unwrap().1);
+
+    // Un mot long que l'outil laisse, trouvé par sa place seulement.
+    let zones = pdf::extraire_zones(&c.octets_original(id).unwrap(), None).unwrap();
+    let mots = c.mots(id).unwrap();
+    assert!(mots.len() > 50);
+    let (mot, valeur) = mots
+        .iter()
+        .find_map(|m| {
+            let v = zones.iter().find(|z| z.id == m.zone)?.texte.get(m.debut..m.fin)?.to_string();
+            (v.len() >= 7 && v.chars().all(char::is_alphabetic) && texte.contains(&v)).then_some((m, v))
+        })
+        .expect("un mot laissé lisible");
+    let passage = Passage { zone: mot.zone.to_string(), debut: mot.debut, fin: mot.fin };
+    let avant = doc(&c, "facture.pdf").retenues;
+    c.ajouter_passages(id, &[passage.clone(), passage.clone()]).unwrap();
+    assert!(c.attendre_repos(DELAI));
+    let d = c.detail(id).unwrap();
+    assert_eq!((d.doc.etat, d.doc.retenues, d.manuels.len()), (EtatDoc::ARelire, avant + 1, 1));
+    assert_eq!(d.manuels[0].detection.valeur, valeur);
+    assert!(!d.manuels[0].boites.is_empty());
+    assert!(!texte_pdf(&c.octets_apercu(id).unwrap().1).contains(&valeur));
+
+    // Un réglage changé garde le choix de l'utilisateur.
+    c.ajouter_terme("zzz-sans-rapport", None).unwrap();
+    assert!(c.attendre_repos(DELAI));
+    assert_eq!(c.detail(id).unwrap().manuels.len(), 1);
+    assert!(!texte_pdf(&c.octets_apercu(id).unwrap().1).contains(&valeur));
+
+    c.retirer_ajout(id, &d.manuels[0].cle).unwrap();
+    assert!(c.attendre_repos(DELAI));
+    assert!(texte_pdf(&c.octets_apercu(id).unwrap().1).contains(&valeur));
+
+    // Une position fausse est refusée, sans changer le document.
+    assert!(c.ajouter_passages(id, &[Passage { fin: 9_999_999, ..passage.clone() }]).is_err());
+    assert!(c.ajouter_passages(id, &[Passage { zone: "absente".into(), ..passage }]).is_err());
+    assert!(c.detail(id).unwrap().manuels.is_empty());
+    c.arreter();
+}
+
+#[test]
+fn un_passage_choisi_sur_un_scan_est_retire() {
+    let Some(labo) = labo() else { return };
+    let temp = dossier("passage-scan");
+    let c = coeur(&temp);
+    c.continuer_sans_modele();
+    c.ingerer(vec![labo.join("corpus/bulletin-paie-scan.pdf")], "test");
+    assert!(c.attendre_repos(DELAI));
+    let id = doc(&c, "bulletin-paie-scan.pdf").id;
+    let avant = c.octets_apercu(id).unwrap().1;
+    let mots = c.mots(id).unwrap();
+    assert!(mots.len() > 20, "les mots lus par l'OCR se choisissent aussi");
+    // Le plus long mot que l'outil n'a pas proposé.
+    let pris = c.detail(id).unwrap().analyse.unwrap().detections;
+    let libre = |m: &&moteur::MotVue| !pris.iter().any(|d| d.detection.zone == m.zone && d.detection.debut < m.fin && m.debut < d.detection.fin);
+    let m = mots.iter().filter(libre).max_by_key(|m| m.fin - m.debut).unwrap();
+    c.ajouter_passages(id, &[Passage { zone: m.zone.to_string(), debut: m.debut, fin: m.fin }]).unwrap();
+    assert!(c.attendre_repos(DELAI));
+    let d = c.detail(id).unwrap();
+    assert_eq!((d.doc.etat, d.manuels.len()), (EtatDoc::ARelire, 1));
+    assert!(c.octets_apercu(id).unwrap().1 != avant, "mot {:?}", d.manuels[0].detection.valeur.chars().count());
+    c.arreter();
+}
+
+#[test]
+fn un_texte_choisi_dans_un_docx_est_retire() {
+    let Some(labo) = labo() else { return };
+    let temp = dossier("passage-docx");
+    let c = coeur(&temp);
+    c.continuer_sans_modele();
+    c.ingerer(vec![labo.join("corpus/courrier-rh.docx")], "test");
+    assert!(c.attendre_repos(DELAI));
+    let id = doc(&c, "courrier-rh.docx").id;
+    let texte = |c: &Coeur| {
+        let zones = docx::extraire_zones(&c.octets_apercu(id).unwrap().1, None).unwrap();
+        zones.iter().map(|z| z.texte.clone()).collect::<Vec<_>>().join("\n")
+    };
+    let avant = texte(&c);
+    let mot = avant.lines().filter(|l| l.contains("adame") || l.contains("onsieur") || l.len() > 80).flat_map(|l| l.split(|x: char| !x.is_alphabetic())).find(|m| m.chars().count() >= 9).unwrap().to_string();
+    assert!(c.ajouter_texte(id, "ab").is_err());
+    assert!(c.ajouter_texte(id, "texte absent du document").is_err());
+    let coupe: String = mot.chars().take(5).collect();
+    assert!(c.ajouter_texte(id, &coupe).is_err(), "un morceau de mot est refusé, avec un message");
+    c.ajouter_texte(id, &format!(" {mot}, ")).unwrap();
+    assert!(c.attendre_repos(DELAI));
+    assert_eq!(doc(&c, "courrier-rh.docx").etat, EtatDoc::ARelire, "{:?}", doc(&c, "courrier-rh.docx").message);
+    assert!(!texte(&c).contains(&mot));
+    c.arreter();
+}
+
+#[test]
+fn un_rectangle_retire_ce_qu_il_couvre_puis_s_annule() {
+    let Some(labo) = labo() else { return };
+    let temp = dossier("rectangle");
+    let c = coeur(&temp);
+    c.continuer_sans_modele();
+    c.ingerer(vec![labo.join("corpus/facture.pdf"), labo.join("corpus/courrier-rh.docx")], "test");
+    assert!(c.attendre_repos(DELAI));
+    let id = doc(&c, "facture.pdf").id;
+    let boite = |l: f64, h: f64| noyau::Boite::nouvelle(40.0, 400.0, l, h);
+    let texte = texte_pdf(&c.octets_apercu(id).unwrap().1);
+    assert!(c.ajouter_rectangle(id, 99, boite(300.0, 200.0)).is_err(), "page absente");
+    assert!(c.ajouter_rectangle(id, 1, boite(0.5, 200.0)).is_err(), "trop petit");
+    assert!(c.ajouter_rectangle(id, 1, boite(f64::NAN, 200.0)).is_err());
+    assert!(c.ajouter_rectangle(doc(&c, "courrier-rh.docx").id, 1, boite(300.0, 200.0)).is_err(), "pas sur un DOCX");
+    c.ajouter_rectangle(id, 1, boite(500.0, 200.0)).unwrap();
+    assert!(c.attendre_repos(DELAI));
+    let d = c.detail(id).unwrap();
+    assert_eq!((d.doc.etat, d.rectangles.len()), (EtatDoc::ARelire, 1), "{:?}", d.produit.map(|p| p.raisons));
+    assert!(texte_pdf(&c.octets_apercu(id).unwrap().1).len() < texte.len());
+    c.retirer_rectangle(id, d.rectangles[0].numero).unwrap();
+    assert!(c.attendre_repos(DELAI));
+    assert_eq!(texte_pdf(&c.octets_apercu(id).unwrap().1), texte);
     c.arreter();
 }

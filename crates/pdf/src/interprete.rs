@@ -94,6 +94,43 @@ pub struct Analyse {
     /// Nombre d'opérateurs qui peignent un tracé ou un dégradé (`f`, `S`, `B`, `sh`...).
     /// Un texte dessiné en tracés ne passe pas par les opérateurs de texte.
     pub traces: usize,
+    /// Boîtes droites des morceaux de tracé peints, en points de la page : `[x0, y0, x1, y1]`.
+    pub segments: Vec<SegmentPeint>,
+}
+
+/// Un morceau de tracé peint sur la page.
+#[derive(Clone, Copy, Debug)]
+pub struct SegmentPeint {
+    pub boite: [f32; 4],
+    /// Un seul rectangle ou un seul trait : cadre, fond, ligne d'un tableau. Il ne porte pas de dessin à lui seul.
+    pub simple: bool,
+}
+
+/// Le tracé en cours, en points de la page.
+#[derive(Default)]
+struct Chemin {
+    segments: Vec<[f32; 4]>,
+    courant: Option<(f64, f64)>,
+    depart: Option<(f64, f64)>,
+}
+
+impl Chemin {
+    fn aller(&mut self, p: (f64, f64)) {
+        self.courant = Some(p);
+        self.depart = Some(p);
+    }
+
+    /// Morceau de `courant` au dernier point, contenu dans la boîte de tous les points.
+    fn tracer(&mut self, points: &[(f64, f64)]) {
+        let tous = self.courant.iter().chain(points);
+        let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+        for (x, y) in tous {
+            let (x, y) = (*x as f32, *y as f32);
+            b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+        }
+        self.segments.push(b);
+        self.courant = points.last().copied();
+    }
 }
 
 pub struct Interp<'a> {
@@ -188,6 +225,7 @@ impl<'a> Interp<'a> {
         let mut pile: Vec<Etat> = Vec::new();
         let mut tm = ID;
         let mut tlm = ID;
+        let mut chemin = Chemin::default();
         for (i, op) in ops.iter().enumerate() {
             match op.operator.as_str() {
                 "q" => pile.push(e.clone()),
@@ -263,7 +301,32 @@ impl<'a> Interp<'a> {
                     }
                 }
                 "BI" => self.a.images_en_ligne += 1,
-                "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" | "S" | "s" | "sh" => self.a.traces += 1,
+                "m" => chemin.aller(app(e.ctm, n(op, 0), n(op, 1))),
+                "l" => chemin.tracer(&[app(e.ctm, n(op, 0), n(op, 1))]),
+                "c" | "v" | "y" => {
+                    let points: Vec<(f64, f64)> = (0..op.operands.len() / 2).map(|k| app(e.ctm, n(op, 2 * k), n(op, 2 * k + 1))).collect();
+                    chemin.tracer(&points);
+                }
+                "re" => {
+                    let (x, y, l, h) = (n(op, 0), n(op, 1), n(op, 2), n(op, 3));
+                    let coins = [(x, y), (x + l, y), (x + l, y + h), (x, y + h)].map(|(a, b)| app(e.ctm, a, b));
+                    chemin.aller(coins[0]);
+                    chemin.tracer(&coins);
+                    chemin.aller(coins[0]);
+                }
+                "h" => {
+                    if let Some(d) = chemin.depart {
+                        chemin.tracer(&[d]);
+                    }
+                }
+                "n" => chemin = Chemin::default(),
+                "sh" => self.a.traces += 1,
+                "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" | "S" | "s" => {
+                    self.a.traces += 1;
+                    let fait = std::mem::take(&mut chemin);
+                    let simple = fait.segments.len() == 1;
+                    self.a.segments.extend(fait.segments.into_iter().map(|boite| SegmentPeint { boite, simple }));
+                }
                 "BDC" | "DP" => {
                     for o in &op.operands {
                         chaines_de(o, &mut self.a.textes_caches, 0);

@@ -186,6 +186,129 @@
       await pause(300);
       noter('un terme trop court est refusé', !$('#erreur-terme').hidden, $('#erreur-terme').textContent);
     }
+    // Sélection à la souris, avec le zoom : page, mots et boîtes suivent la même échelle.
+    const souris = (type, el, x, y, boutons) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: boutons, clientX: x, clientY: y }));
+    const manuels = () => $$('#liste-det .manuels .valeur');
+    for (const nom of ['facture.pdf', 'bulletin-paie-scan.pdf']) {
+      const d = await docDe(nom);
+      if (!d) { noter(`sélection : ${nom} absent du jeu de test`, false); continue; }
+      await ouvrir(d.id);
+      const page = $('#vue-avant .page');
+      const l0 = page.clientWidth;
+      const c0 = $('#vue-avant canvas').width;
+      for (let i = 0; i < 3; i++) $('#zoom-plus').click();
+      const l1 = page.clientWidth;
+      await attendre('page redessinée plus fine', () => $('#vue-avant canvas').width >= Math.floor(l1 * devicePixelRatio) - 2);
+      const memes = Math.abs($('#vue-apres .page').clientWidth - l1) < 2;
+      noter(`zoom à 200 % des deux côtés : ${nom}`, Math.abs(l1 / l0 - 2) < 0.03 && memes && $('#zoom-valeur').textContent === '200 %', { l0, l1, c0, c1: $('#vue-avant canvas').width });
+      const mots = (await invoke('mots', { id: d.id })).filter((m) => m.page === 1);
+      const pris = new Set($$('#vue-avant .boite').map((b) => b.dataset.cle));
+      // Un mot loin de toute boîte : l'outil ne l'a pas proposé.
+      page.scrollIntoView({ behavior: 'instant' });
+      let fait = null;
+      const r = page.getBoundingClientRect();
+      const libre = (x, y) => !$$('#vue-avant .page:first-child .boite').some((b) => { const q = b.getBoundingClientRect(); return x > q.left - 12 && x < q.right + 12 && y > q.top - 6 && y < q.bottom + 6; });
+      const ratio = page.style.aspectRatio.split('/').map(Number);
+      for (const m of mots.filter((x) => x.fin - x.debut >= 6)) {
+        const xs = m.quad.points.map((q) => q.x); const ys = m.quad.points.map((q) => q.y);
+        const px = (x) => r.left + (x / ratio[0]) * r.width; const py = (y) => r.top + (1 - y / ratio[1]) * r.height;
+        const [x0, x1, y] = [px(Math.min(...xs)) + 2, px(Math.max(...xs)) - 2, py((Math.min(...ys) + Math.max(...ys)) / 2)];
+        if (!libre((x0 + x1) / 2, y)) continue;
+        souris('pointerdown', page, x0, y, 1); souris('pointermove', page, x1, y, 1); souris('pointerup', page, x1, y, 0);
+        fait = { x0, x1, y };
+        break;
+      }
+      $('#vue-avant .choix')?.scrollIntoView({ block: 'center', behavior: 'instant' });
+      await pause(150);
+      const bulle = $('#bulle').getBoundingClientRect();
+      const v = $('#vue-avant').getBoundingClientRect();
+      noter(`la bulle suit le texte sélectionné : ${nom}`, fait && !$('#bulle').hidden && bulle.left >= v.left && bulle.right <= v.right && bulle.bottom <= v.bottom, fait);
+      await invoke('autotest_rapport', { image: `5-selection-${nom}` });
+      $('#btn-bulle').click();
+      await attendre('ajout dans la liste', () => manuels().length === 1);
+      await apresAJour(d.id);
+      const cle = manuels()[0].dataset.cle;
+      const texte = manuels()[0].querySelector('.texte').textContent;
+      await attendre('page redessinée', () => $('#vue-apres .page').dataset.rendu);
+      const b = $$('#vue-avant .boite').find((x) => x.dataset.cle === cle);
+      const place = b && b.getBoundingClientRect();
+      const rp = page.getBoundingClientRect();
+      const bonne = place && Math.abs(place.left - rp.left - (fait.x0 - r.left)) < 12 && Math.abs((place.top + place.bottom) / 2 - rp.top - (fait.y - r.top)) < 12;
+      await pause(300);
+      const retire = empreinte(cle);
+      noter(`le texte sélectionné est surligné au bon endroit : ${nom}`, bonne && !pris.has(cle), texte);
+      noter(`la bulle se ferme, le document reste exportable : ${nom}`, $('#bulle').hidden && (await docDe(nom)).etat === 'a_relire');
+      await invoke('autotest_rapport', { image: `6-ajoute-${nom}` });
+      const bs = { left: b.style.left, top: b.style.top, width: b.style.width, height: b.style.height };
+      manuels()[0].querySelector('.annuler').click();
+      await attendre('ajout annulé', () => manuels().length === 0);
+      await apresAJour(d.id);
+      await attendre('page redessinée', () => $('#vue-apres .page').dataset.rendu);
+      await pause(300);
+      const temoin = document.createElement('div'); temoin.className = 'boite'; temoin.dataset.cle = 'temoin'; Object.assign(temoin.style, bs);
+      $('#vue-avant .page .calque').append(temoin);
+      noter(`« Caviarder » puis « Annuler » changent le fichier produit : ${nom}`, retire !== empreinte('temoin'));
+      temoin.remove();
+      // Rectangle : une zone qui a de l'encre et aucune boîte n'est pas nécessaire, on prend le haut de la page.
+      $('#btn-rectangle').click();
+      const rr = page.getBoundingClientRect();
+      const fr = { x: 0.1, y: 0.1, l: 0.2, h: 0.06 };
+      const [ax, ay] = [rr.left + fr.x * rr.width, rr.top + fr.y * rr.height];
+      souris('pointerdown', page, ax, ay, 1);
+      souris('pointermove', page, ax + fr.l * rr.width, ay + fr.h * rr.height, 1);
+      souris('pointerup', page, ax + fr.l * rr.width, ay + fr.h * rr.height, 0);
+      await pause(100);
+      const pret = !$('#bulle').hidden && $('#btn-bulle').textContent === 'Caviarder cette zone';
+      await invoke('autotest_rapport', { image: `7-rectangle-${nom}` });
+      $('#btn-bulle').click();
+      await attendre('rectangle dans la liste', () => manuels().length === 1);
+      await apresAJour(d.id);
+      await attendre('page redessinée', () => $('#vue-apres .page').dataset.rendu);
+      await pause(300);
+      const noirceur = () => {
+        const cv = $('#vue-apres .page canvas');
+        const { data } = cv.getContext('2d').getImageData((fr.x + 0.01) * cv.width, (fr.y + 0.005) * cv.height, (fr.l - 0.02) * cv.width, (fr.h - 0.01) * cv.height);
+        let n = 0;
+        for (let i = 0; i < data.length; i += 4) if (data[i] + data[i + 1] + data[i + 2] < 150) n++;
+        return n / (data.length / 4);
+      };
+      const noir = noirceur();
+      await invoke('autotest_rapport', { image: `8-rectangle-fait-${nom}` });
+      const etatRect = (await docDe(nom)).etat;
+      manuels()[0].querySelector('.annuler').click();
+      await attendre('rectangle annulé', () => manuels().length === 0);
+      await apresAJour(d.id);
+      await attendre('page redessinée', () => $('#vue-apres .page').dataset.rendu);
+      await pause(300);
+      noter(`un rectangle dessiné devient noir à sa place, puis s'annule : ${nom}`, pret && noir > 0.99 && noirceur() < 0.9 && etatRect === 'a_relire', { pret, noir, apres: noirceur(), etatRect });
+      $('#btn-rectangle').click();
+      $('#zoom-valeur').click();
+      noter(`retour à 100 % : ${nom}`, Math.abs(page.clientWidth - l0) < 2);
+    }
+    if (docx) {
+      await ouvrir(docx.id);
+      const marcheur = document.createTreeWalker($('#vue-avant section.docx'), NodeFilter.SHOW_TEXT);
+      let mot = null;
+      for (let n = marcheur.nextNode(); n && !mot; n = marcheur.nextNode()) {
+        const t = !n.parentElement.closest('mark') && n.data.match(/\b[a-z]{8,}\b/);
+        if (!t) continue;
+        mot = t[0];
+        // Sélection volontairement incomplète : l'appli l'agrandit au mot entier.
+        window.getSelection().setBaseAndExtent(n, t.index + 2, n, t.index + mot.length - 1);
+      }
+      $('#vue-avant').dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      await pause(150);
+      const ouverte = !$('#bulle').hidden && window.getSelection().toString() === mot;
+      $('#btn-bulle').click();
+      await attendre('ajout DOCX', () => manuels().length === 1);
+      await apresAJour(docx.id);
+      noter('DOCX : le mot sélectionné disparaît à droite', ouverte && !$('#vue-apres').textContent.includes(mot), mot);
+      manuels()[0].querySelector('.annuler').click();
+      await attendre('ajout DOCX annulé', () => manuels().length === 0);
+      await apresAJour(docx.id);
+      noter('DOCX : « Annuler » rend le mot', $('#vue-apres').textContent.includes(mot));
+    }
+
     const compte = () => $$('#liste-det .valeur[data-cle]').length;
     const affiche = Number($('#liste li.choisi').dataset.id);
     const avantStrict = compte();

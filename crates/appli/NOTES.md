@@ -46,6 +46,16 @@ ditto $CARGO_TARGET_DIR/release/bundle/macos/Anonymiseur.app ../../dist/Anonymis
 - Un réglage annule les exports en attente. L'appli le dit : « Export annulé : un réglage a changé. »
 - Un numéro « à vérifier » que l'utilisateur a coché reste coché après une nouvelle détection.
 - Un SVG avec des tracés bloque un DOCX, même pour un simple logo. « Retirer » enlève le dessin et lève le blocage.
+- Sélection à la souris dans « AVANT » : glisser, ou double-cliquer sur un mot. « Caviarder ce texte » ou Entrée valide, Échap annule.
+  - PDF et scans : la sélection prend les mots lus par le moteur, en entier. Un mot que l'OCR n'a pas lu ne se sélectionne pas.
+  - Une sélection PDF reste dans une seule page.
+  - Le texte est retiré partout dans ce document. Un texte de moins de 3 caractères est retiré seulement à sa place.
+- Outil « Rectangle » (PDF seulement) : cache une signature, un logo, une photo ou une écriture à la main.
+  - Tout ce qu'il couvre est retiré du fichier : texte, pixels, tracés, annotations. Il agit à cette place seulement.
+  - S'il couvre un dessin en tracés, la page entière devient une image : son texte n'est plus cherchable. Un message le dit.
+  - Une annotation touchée part en entier. Une image utilisée sur plusieurs pages est noircie sur toutes.
+  - Le moteur vérifie que la zone est noire dans la page produite. Sinon, l'export est bloqué.
+- Zoom de 50 % à 400 %, commun aux deux volets : boutons, ⌘ +, ⌘ −, ⌘ 0, ⌘ + molette, ou pincement.
 - Décocher agit par valeur, dans tout le document.
 - Si une valeur décochée est contenue dans une autre valeur cochée, elle reste retirée à cet endroit.
 - docx-preview n'affiche ni les commentaires, ni certaines zones de texte. Leurs valeurs sont dans la liste, sans surlignage.

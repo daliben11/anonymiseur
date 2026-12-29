@@ -129,6 +129,19 @@ Codes de retour : 0 = tout est exporté ; 1 = erreur, ou aucun document à trait
 - Un DOCX n'est pas mis en page par le contrôle : seules ses images sont relues par OCR.
 - Une page PDF qui porte une image à masque de transparence est remplacée par son image : son texte n'est plus cherchable.
 
+## Corriger à la main dans l'appli
+
+- **Sélection** : sélectionnez un texte sur le document de gauche, puis caviardez-le. Marche sur les PDF, les scans et les DOCX.
+- **Rectangle** : tracez une zone à noircir, par exemple une signature ou un logo. PDF seulement.
+- **Zoom** : de 50 à 400 %.
+- Chaque ajout s'annule dans la liste « Ajoutés à la main ».
+
+Limites du rectangle :
+
+- Une annotation touchée est retirée en entier.
+- Si le rectangle couvre un dessin en tracés, la page est remplacée par son image : son texte n'est plus cherchable.
+- Une image employée sur plusieurs pages est noircie sur toutes ces pages.
+
 ## API du moteur, pour l'appli
 
 L'appli appelle la crate `moteur` en deux temps.
