@@ -1,0 +1,29 @@
+[package]
+name = "moteur"
+description = "Enchaîne extraction, détection, caviardage et contrôle. Applique la règle de blocage."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# OCR réel : Tesseract lié en statique (voir crates/ocr/README.md).
+tesseract = ["ocr/tesseract"]
+# Modèle local de détection (ONNX Runtime).
+modele = ["detection/modele"]
+
+[dependencies]
+noyau = { workspace = true }
+detection = { workspace = true }
+pdf = { workspace = true }
+docx = { workspace = true }
+ocr = { workspace = true }
+controle = { workspace = true }
+serde = { workspace = true }
+image = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+zip = { workspace = true }
+

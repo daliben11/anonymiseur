@@ -1,0 +1,17 @@
+{
+  "name": "anonymiseur-appli-outils",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Outils de construction de l'appli : ligne de commande Tauri et bibliothèques de l'interface. Rien n'est chargé depuis le réseau à l'exécution.",
+  "scripts": {
+    "vendor": "sh outils/copier-vendor.sh",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/api": "2.13.0",
+    "@tauri-apps/cli": "2.13.1",
+    "docx-preview": "0.4.1",
+    "jszip": "3.10.2",
+    "pdfjs-dist": "6.5.438"
+  }
+}

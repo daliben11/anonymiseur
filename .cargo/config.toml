@@ -1,0 +1,10 @@
+# Réglages de compilation de Tesseract (crate `ocr`, fonction `tesseract`).
+# Le binaire livré porte le modèle français : aucune donnée Tesseract à installer.
+#
+# À fixer en plus dans l'environnement, hors du dépôt :
+#   TESSERACT_RS_CACHE_DIR=/chemin/absolu/du/cache   (sources, bibliothèques compilées, modèle fra)
+# Si ce cache est vide, la compilation télécharge (risque 12 de l'architecture).
+[env]
+TESSERACT_RS_TESSDATA_LANGUAGES = "fra"
+TESSERACT_RS_TESSDATA_VARIANT = "fast"
+TESSERACT_EMBED_LANGUAGES = "fra"

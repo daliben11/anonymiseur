@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Anonymiseur</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="barre">
+    <div class="marque">
+      <span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>
+      <div>
+        <h1>Anonymiseur</h1>
+        <p class="sous-titre">Tout reste sur cet ordinateur</p>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="btn-fichiers" type="button">Choisir des fichiers</button>
+      <button id="btn-dossier" type="button">Importer un dossier</button>
+    </div>
+    <div class="sortie">
+      <div class="sortie-texte">
+        <span class="sortie-libelle">Dossier de sortie</span>
+        <span id="dossier-sortie" class="sortie-chemin" title="">Non choisi</span>
+      </div>
+      <button id="btn-sortie" type="button">Choisir…</button>
+      <button id="btn-tout-exporter" type="button" class="principal" disabled>Tout exporter</button>
+    </div>
+  </header>
+
+  <div id="rappel" class="rappel" role="note">
+    <span class="rappel-icone" aria-hidden="true">!</span>
+    <strong id="rappel-texte">Relisez chaque document : l'outil ne trouve pas tout.</strong>
+    <span id="etat-moteur" class="etat-moteur"></span>
+  </div>
+
+  <div id="bandeau-modele" class="bandeau-modele" hidden>
+    <div>
+      <strong>Le modèle de détection est introuvable.</strong>
+      <p>Sans modèle, l'outil ne trouve ni les noms sans civilité ni les sociétés. Aucun document n'est analysé pour le moment.</p>
+      <p id="raison-modele" class="discret"></p>
+    </div>
+    <button id="btn-sans-modele" type="button">Continuer sans modèle</button>
+  </div>
+
+  <main id="plan" class="plan vide">
+    <aside class="file" aria-label="File de documents">
+      <div class="entete">
+        <h2>Documents <span id="compte" class="pastille">0</span></h2>
+        <button id="btn-vider" type="button" class="lien" disabled>Vider</button>
+      </div>
+      <ul id="liste" class="liste"></ul>
+      <div id="depot-file" class="depot-file">Glissez d'autres documents ici</div>
+    </aside>
+
+    <section class="centre" aria-label="Avant et après">
+      <div id="accueil" class="accueil">
+        <div class="depot" id="depot">
+          <div class="depot-icone" aria-hidden="true"></div>
+          <p class="depot-titre">Glissez vos PDF et DOCX ici, ou un dossier</p>
+          <p class="depot-aide">Les originaux ne sont jamais modifiés. La sortie s'appelle <code>nom.anonymise.pdf</code>.</p>
+          <div class="depot-boutons">
+            <button id="btn-fichiers-2" type="button" class="principal">Choisir des fichiers</button>
+            <button id="btn-dossier-2" type="button">Importer un dossier</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="comparaison" class="comparaison" hidden>
+        <div id="alerte-doc" class="alerte-doc" hidden></div>
+        <div class="volets">
+          <div class="volet">
+            <div class="volet-titre">
+              <span class="etiquette avant">AVANT</span>
+              <span id="titre-avant" class="volet-nom">Original</span>
+            </div>
+            <div id="vue-avant" class="vue"></div>
+          </div>
+          <div class="volet">
+            <div class="volet-titre">
+              <span class="etiquette apres">APRÈS</span>
+              <span id="titre-apres" class="volet-nom">Fichier produit</span>
+              <label class="synchro"><input id="synchro" type="checkbox" checked> Défilement lié</label>
+            </div>
+            <div id="vue-apres" class="vue"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panneau" aria-label="Réglages et détections">
+      <section class="bloc">
+        <h2>Profil</h2>
+        <div class="profils" role="radiogroup" aria-label="Profil">
+          <label class="profil"><input type="radio" name="profil" value="masquage" checked>
+            <span><strong>Masquage</strong><small>Données personnelles et références</small></span></label>
+          <label class="profil"><input type="radio" name="profil" value="anonymisation_stricte">
+            <span><strong>Anonymisation stricte</strong><small>En plus : dates et montants</small></span></label>
+        </div>
+        <details id="bloc-categories" class="categories">
+          <summary>Catégories <span id="compte-categories" class="discret"></span></summary>
+          <div id="liste-categories" class="liste-categories"></div>
+        </details>
+      </section>
+
+      <section class="bloc">
+        <h2>Termes</h2>
+        <form id="form-terme" class="form-terme">
+          <input id="champ-terme" type="text" placeholder="Ajouter un terme à caviarder" aria-label="Ajouter un terme à caviarder" autocomplete="off" spellcheck="false">
+          <button type="submit">Ajouter</button>
+        </form>
+        <p id="erreur-terme" class="erreur-terme" hidden></p>
+        <div id="termes" class="termes"></div>
+      </section>
+
+      <section class="bloc bloc-detections">
+        <div class="entete">
+          <h2>Détections <span id="compte-det" class="pastille">0</span></h2>
+          <span>
+            <button id="btn-tout" type="button" class="lien" disabled>Tout</button>
+            <button id="btn-rien" type="button" class="lien" disabled>Rien</button>
+          </span>
+        </div>
+        <div id="liste-det" class="liste-det"></div>
+        <p id="det-vide" class="vide">Choisissez un document.</p>
+      </section>
+
+      <div class="pied-panneau">
+        <button id="btn-exporter" type="button" class="principal large" disabled>Exporter ce document</button>
+        <p id="nom-sortie" class="discret"></p>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="pied">
+    <span class="local">Aucun accès réseau</span>
+    <span id="statut" role="status">Prêt.</span>
+  </footer>
+
+  <div id="voile-depot" class="voile-depot" hidden><div>Déposez pour ajouter à la file</div></div>
+
+  <script src="vendor/docx/jszip.min.js"></script>
+  <script src="vendor/docx/docx-preview.min.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

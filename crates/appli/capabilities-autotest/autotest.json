@@ -1,0 +1,11 @@
+{
+  "identifier": "autotest",
+  "description": "Commandes d'autotest. Ce fichier n'est PAS dans capabilities/ : il n'entre dans le binaire que si la fonction Cargo « autotest » est active (ajout à l'exécution).",
+  "windows": ["main"],
+  "permissions": [
+    "allow-autotest-config",
+    "allow-autotest-ingerer",
+    "allow-autotest-dossier-sortie",
+    "allow-autotest-rapport"
+  ]
+}

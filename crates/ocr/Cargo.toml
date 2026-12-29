@@ -1,0 +1,24 @@
+[package]
+name = "ocr"
+description = "Lecture des mots d une image avec boîtes et confiance (Tesseract statique)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# `tesseract` reste coupée par défaut : sa compilation demande CMake, un compilateur C++17 et
+# les variables d'environnement du README de cette crate (modèle français à embarquer).
+# Le binaire livré doit l'activer : `ocr = { workspace = true, features = ["tesseract"] }`.
+default = []
+# Tesseract et Leptonica liés en statique, modèle français dans le binaire.
+tesseract = ["dep:tesseract-rs"]
+
+[dependencies]
+noyau = { workspace = true }
+image = { workspace = true }
+tesseract-rs = { workspace = true, optional = true }
+
+[[example]]
+name = "mesure"
+required-features = ["tesseract"]

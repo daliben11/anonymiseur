@@ -1,0 +1,26 @@
+[package]
+name = "controle"
+description = "Contrôle de sortie indépendant : fouille des octets, rendu puis OCR, inventaire."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# OCR réel pour l'exemple de mesure et les tests de corpus.
+tesseract = ["ocr/tesseract"]
+
+[dependencies]
+noyau = { workspace = true }
+ocr = { workspace = true }
+hayro = { workspace = true }
+zip = { workspace = true }
+image = { workspace = true }
+flate2 = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[[example]]
+name = "mesure"
+required-features = ["tesseract"]

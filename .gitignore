@@ -1,0 +1,23 @@
+# Artefacts de compilation
+/target/
+**/target/
+
+# Modèles de détection et d'OCR : jamais dans le dépôt
+/modeles/
+
+# Sorties de l'outil et des mesures
+/sorties/
+/sorties-*/
+*.anonymise.pdf
+*.anonymise.docx
+rapport-*.json
+
+# Divers
+.DS_Store
+*.swp
+dist/
+cache/
+
+# Python
+__pycache__/
+*.pyc

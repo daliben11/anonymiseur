@@ -1,0 +1,11 @@
+[package]
+name = "noyau"
+description = "Types communs de l'anonymiseur : zone, détection, boîte, jeton, demande, rapport, erreurs."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }

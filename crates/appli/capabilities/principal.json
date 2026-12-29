@@ -1,0 +1,30 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "principal",
+  "description": "Fenêtre unique. Aucun plugin fs, shell, http, opener ni dialogue accordé à l'interface. L'interface écoute des événements et appelle les commandes de l'appli par identifiant de document, rien d'autre.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-etat-general",
+    "allow-importer-fichiers",
+    "allow-importer-dossier",
+    "allow-document",
+    "allow-lire-original",
+    "allow-lire-apercu",
+    "allow-choisir-valeur",
+    "allow-tout-cocher",
+    "allow-retenir-a-verifier",
+    "allow-agir-sur-zone",
+    "allow-regler-profil",
+    "allow-regler-categorie",
+    "allow-ajouter-terme",
+    "allow-garder-terme",
+    "allow-retirer-terme",
+    "allow-choisir-dossier-sortie",
+    "allow-exporter",
+    "allow-retirer-document",
+    "allow-vider-file",
+    "allow-continuer-sans-modele"
+  ]
+}

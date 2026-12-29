@@ -1,0 +1,11 @@
+# Mots à majuscule qui suivent parfois 5 chiffres sans être une ville.
+# « 12345 Euros » n'est pas un code postal suivi d'une ville.
+# Un mot par ligne. La casse et les accents ne comptent pas. Liste écrite à la main.
+euros
+eur
+page
+article
+total
+ref
+reference
+facture

@@ -1,0 +1,28 @@
+[package]
+name = "detection"
+description = "Détection des données personnelles dans un texte : règles à clé, heuristiques, modèle local, fusion."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# Modèle local de classification de tokens (ONNX Runtime). Coupé par défaut dans le socle.
+modele = ["dep:ort", "dep:ort-sys", "dep:tokenizers", "dep:ndarray", "dep:serde_json"]
+
+[dependencies]
+noyau = { workspace = true }
+regex = { workspace = true }
+unicode-normalization = { workspace = true }
+ort = { workspace = true, optional = true }
+# Déclarée seulement pour figer sa version (voir le Cargo.toml racine).
+ort-sys = { workspace = true, optional = true }
+tokenizers = { workspace = true, optional = true }
+ndarray = { workspace = true, optional = true }
+# Lecture de config.json (table id2label) et de categories.json dans le dossier du modèle.
+serde_json = { workspace = true, optional = true }
+
+[dev-dependencies]
+# Pour l'exemple de mesure `detecter` (sortie JSON).
+serde_json = { workspace = true }

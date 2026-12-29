@@ -1,0 +1,44 @@
+[package]
+name = "appli"
+description = "Appli de bureau de l'anonymiseur : file de documents, vue avant / après, export."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "appli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "anonymiseur-appli"
+path = "src/main.rs"
+
+[features]
+# L'appli livrée porte l'OCR et le modèle local, comme la ligne de commande.
+default = ["tesseract", "modele"]
+tesseract = ["moteur/tesseract"]
+modele = ["moteur/modele"]
+# Autotest : commandes et capacité de pilotage sans geste humain.
+# JAMAIS dans le build de production : sans cette fonction, ni les commandes ni la capacité n'existent dans le binaire.
+autotest = ["dep:objc2-web-kit", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:block2"]
+
+[build-dependencies]
+tauri-build = { workspace = true }
+
+[dependencies]
+noyau = { workspace = true }
+moteur = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tauri = { workspace = true }
+tauri-plugin-dialog = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-web-kit = { workspace = true, optional = true }
+objc2-app-kit = { workspace = true, optional = true }
+objc2-foundation = { workspace = true, optional = true }
+block2 = { workspace = true, optional = true }
+
+[dev-dependencies]
+zip = { workspace = true }

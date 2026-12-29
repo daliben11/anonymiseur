@@ -1,0 +1,24 @@
+[package]
+name = "cli"
+description = "Ligne de commande de l anonymiseur."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "anonymiseur"
+path = "src/main.rs"
+
+[features]
+# Le binaire livré porte l'OCR et le modèle local.
+# `--no-default-features` donne un binaire « règles seules, sans OCR » : toute image bloque l'export.
+default = ["tesseract", "modele"]
+tesseract = ["moteur/tesseract"]
+modele = ["moteur/modele"]
+
+[dependencies]
+noyau = { workspace = true }
+moteur = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

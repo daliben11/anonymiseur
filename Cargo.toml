@@ -1,0 +1,86 @@
+# Workspace de l'anonymiseur de documents (PDF, DOCX), 100 % local.
+# Référence : ARCHITECTURE.md du laboratoire.
+#
+# Règle : les versions des crates externes sont figées ICI, et seulement ici.
+# Une crate du workspace écrit `nom = { workspace = true }` dans son propre Cargo.toml.
+
+[workspace]
+resolver = "2"
+members = [
+    "crates/noyau",
+    "crates/detection",
+    "crates/pdf",
+    "crates/docx",
+    "crates/ocr",
+    "crates/controle",
+    "crates/moteur",
+    "crates/cli",
+    "crates/appli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "Apache-2.0"
+
+[workspace.dependencies]
+# --- crates du workspace
+noyau = { path = "crates/noyau" }
+detection = { path = "crates/detection" }
+pdf = { path = "crates/pdf" }
+docx = { path = "crates/docx" }
+ocr = { path = "crates/ocr" }
+controle = { path = "crates/controle" }
+moteur = { path = "crates/moteur" }
+
+# --- commun
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+regex = "=1.13.2"
+unicode-normalization = "=0.1.26"
+image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "gif", "bmp", "tiff"] }
+
+# --- pdf
+lopdf = "=0.48.0"
+hayro = "=0.10.0"
+
+# --- docx
+zip = { version = "=9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+quick-xml = "=0.43.0"
+
+# --- controle : décompression des flux PDF lus dans les octets bruts.
+# Même version et même moteur (zlib-rs) que la crate `zip` : aucune crate de plus dans l'arbre.
+flate2 = { version = "=1.2.0", default-features = false, features = ["zlib-rs"] }
+
+# --- ocr : Tesseract et Leptonica liés en statique, modèle français dans le binaire.
+# La compilation de cette crate télécharge des sources si son cache est vide (risque 12).
+tesseract-rs = { version = "=0.6.1", default-features = false, features = ["embed-tessdata"] }
+
+# --- detection : modèle local. Les fonctions par défaut de tokenizers sont coupées :
+# aucun client HTTP dans l'arbre. `onig` est le moteur d'expressions du prototype.
+# ort-sys télécharge ONNX Runtime à la compilation si son cache est vide (risque 12).
+ort = { version = "=2.0.0-rc.9", default-features = false, features = ["ndarray", "half", "download-binaries"] }
+# ort 2.0.0-rc.9 demande ort-sys "2.0.0-rc.9" sans « = » : Cargo prendrait rc.15, qui ne compile pas avec lui.
+# La crate qui utilise ort doit donc aussi déclarer ort-sys, pour figer sa version.
+ort-sys = "=2.0.0-rc.9"
+tokenizers = { version = "=0.21.4", default-features = false, features = ["onig"] }
+ndarray = "=0.16.1"
+
+# --- appli : fenêtre de bureau (Tauri v2). Aucun plugin réseau, fs, shell ni opener.
+tauri = { version = "=2.13.1", features = [] }
+tauri-build = { version = "=2.8.1", features = [] }
+tauri-plugin-dialog = "=2.9.0"
+# Capture de la fenêtre par WKWebView : seulement avec la fonction `autotest` de l'appli, sur macOS.
+# Ces crates sont déjà dans l'arbre (dépendances de wry).
+objc2-web-kit = "=0.3.2"
+objc2-app-kit = "=0.3.2"
+objc2-foundation = "=0.3.2"
+block2 = "=0.6.2"
+
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+opt-level = 3
+strip = true

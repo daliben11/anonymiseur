@@ -1,0 +1,174 @@
+# Libellés qui annoncent un numéro de référence.
+# Un libellé par ligne. La casse et les accents ne comptent pas. Un « s » final de pluriel est accepté.
+# Une ligne qui commence par « # » est un commentaire.
+#
+# La règle prend l'IDENTIFIANT qui suit le libellé, pas le libellé :
+#   « Facture n° FA-2026-0042 », « Dossier : 2026-0314-77 », « N° de commande 45871236 », « commande 45871236 ».
+# L'identifiant doit porter au moins un chiffre. Une date, un montant ou un pourcentage ne sont pas pris.
+#
+# Préfixe « ! » : le mot a aussi un sens courant (« avoir », « client », « compte »).
+#   Un marqueur est alors obligatoire : « n° », « no », « numéro », « # » ou « : ».
+#   Sans « ! », l'identifiant peut suivre le libellé directement, s'il est assez long (voir references.rs).
+# Suffixe « = CATEGORIE » : catégorie de la détection. Sans suffixe : REF.
+#
+# Liste écrite à la main, par domaine. Elle est générale : aucun libellé ne vise un document précis.
+# Pour ajouter un libellé, écrire une ligne. Aucun code à changer.
+
+# mots « référence »
+reference
+ref
+references internes
+
+# vente et achat
+facture
+facture d'acompte
+facture pro forma
+proforma
+!avoir
+devis
+commande
+bon de commande
+bon de livraison
+bon de reception
+bon de retour
+bon d'intervention
+bon de travail
+ordre de travail
+ordre de mission
+ordre de service
+ordre de reparation
+quittance
+!recu
+ticket
+!releve
+bordereau
+!lot
+!ecriture
+!serie
+note de frais
+!offre
+!marche
+!remise
+!acompte
+
+# livraison et paiement
+colis
+!suivi
+!expedition
+!envoi
+!livraison
+!recommande
+lettre recommandee
+tracking
+transaction
+!paiement
+!virement
+!prelevement
+!cheque
+mandat
+rum
+!operation
+!autorisation
+
+# client, adhérent, usager
+!client
+compte client
+code client
+!compte
+!fournisseur
+adherent
+!adhesion
+allocataire
+!abonne
+!abonnement
+!assure
+societaire
+!beneficiaire
+!usager
+!membre
+!contribuable
+!locataire
+!proprietaire
+identifiant
+!fiscal
+!invariant
+!licence
+!licencie
+!etudiant
+!candidat
+!candidature
+!agent
+!stagiaire
+!inscription
+
+# contrat, assurance, dossier
+contrat
+!bail
+!police
+police d'assurance
+sinistre
+dossier
+!affaire
+!mission
+!projet
+!chantier
+!intervention
+!demande
+reclamation
+!incident
+!reservation
+!billet
+!declaration
+!attestation
+!certificat
+!agrement
+!depot
+recepisse
+!enregistrement
+!chrono
+!courrier
+!avis
+!titre
+!emprunt
+!pret
+!credit
+
+# justice
+rg
+repertoire general
+!role
+!parquet
+!minute
+!pourvoi
+!requete
+portalis
+!jugement
+!arret
+!ordonnance
+!decision
+!procedure
+!instance
+!instruction
+
+# santé
+!patient
+!patiente
+ipp
+!sejour
+!venue
+!episode
+!prescription
+
+# ressources humaines : la détection porte la catégorie MATRICULE
+matricule = MATRICULE
+!badge = MATRICULE
+
+# pièces d'identité : la détection porte la catégorie PIECE_IDENTITE
+passeport = PIECE_IDENTITE
+carte nationale d'identite = PIECE_IDENTITE
+carte d'identite = PIECE_IDENTITE
+cni = PIECE_IDENTITE
+titre de sejour = PIECE_IDENTITE
+carte de sejour = PIECE_IDENTITE
+permis de conduire = PIECE_IDENTITE
+!permis = PIECE_IDENTITE

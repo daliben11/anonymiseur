@@ -1,0 +1,81 @@
+# Débuts de noms d'institutions publiques, de juridictions et de textes.
+# Un début par ligne. La casse et les accents ne comptent pas.
+# Le début doit finir à une limite de mot. Une étoile finale lève cette condition : « conseil de prud* ».
+# Une proposition du modèle qui commence ainsi n'est ni une personne, ni une société, ni une adresse.
+# Liste écrite à la main : elle est incomplète (exemple manquant connu : les agences nationales).
+
+# juridictions
+tribunal
+cour d'appel
+cour de cassation
+cour administrative
+conseil de prud*
+conseil d'etat
+conseil constitutionnel
+barreau
+greffe
+parquet
+
+# protection sociale et emploi
+urssaf
+caisse d'allocations
+caisse primaire
+caisse nationale
+caisse d'assurance
+caisse de retraite
+cpam
+caf
+assurance maladie
+securite sociale
+pole emploi
+france travail
+inspection du travail
+medecine du travail
+
+# textes
+convention collective
+accord d'entreprise
+code du
+code de
+code civil
+code penal
+code general
+journal officiel
+
+# santé
+centre hospitalier
+chu
+hopital
+hopitaux
+agence regionale de sante
+ars
+
+# État et collectivités
+prefecture
+sous-prefecture
+mairie
+ministere
+republique francaise
+tresor public
+direction generale des finances
+direction des ressources
+service des impots
+centre des impots
+banque de france
+gendarmerie
+commissariat
+police nationale
+education nationale
+union europeenne
+commission europeenne
+conseil departemental
+conseil regional
+la poste
+insee
+cnil
+dgfip
+
+# ordres et chambres
+ordre des
+chambre de commerce
+chambre des metiers

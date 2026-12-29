@@ -1,0 +1,24 @@
+# Anciennes régions de métropole, avant le 1er janvier 2016 (loi n° 2015-29 du 16 janvier 2015).
+# Liste écrite à la main, complète : 22 régions. Ces noms restent courants dans les documents.
+Alsace
+Aquitaine
+Auvergne
+Basse-Normandie
+Bourgogne
+Bretagne
+Centre
+Champagne-Ardenne
+Corse
+Franche-Comté
+Haute-Normandie
+Île-de-France
+Languedoc-Roussillon
+Limousin
+Lorraine
+Midi-Pyrénées
+Nord-Pas-de-Calais
+Pays de la Loire
+Picardie
+Poitou-Charentes
+Provence-Alpes-Côte d'Azur
+Rhône-Alpes
